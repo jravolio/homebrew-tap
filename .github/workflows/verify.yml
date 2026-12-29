@@ -1,0 +1,47 @@
+name: Verify tap
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install and remove on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c # 2026.12.28.1
+        with:
+          stable: 'true'
+      - name: Install the app and CLI
+        if: runner.os == 'macOS'
+        run: |
+          apps="$RUNNER_TEMP/Test Applications"
+          mkdir -p "$apps"
+          brew install --cask --appdir="$apps" jravolio/tap/whatsblood
+          codesign --verify --strict --deep "$apps/WhatsBlood.app"
+      - name: Install the Linux CLI
+        if: runner.os == 'Linux'
+        run: |
+          brew install jravolio/tap/wblood
+          brew test jravolio/tap/wblood
+      - name: Exercise both commands outside the checkout
+        run: python3 test/installed.py
+      - name: Check removal
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew uninstall --cask whatsblood
+            test ! -e "$RUNNER_TEMP/Test Applications/WhatsBlood.app"
+          else
+            brew uninstall wblood
+          fi
+          test ! -L "$(brew --prefix)/bin/wblood"
+          test ! -L "$(brew --prefix)/bin/wblood-headless"
